@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw Status Dashboard</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 400px; margin: 0 auto; }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .logo { font-size: 32px; }
+        .title { font-size: 20px; font-weight: 600; }
+        .status-card {
+            background: rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #4ade80;
+            animation: pulse 2s infinite;
+        }
+        .dot.waiting { background: #fbbf24; }
+        .dot.error { background: #ef4444; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .label { font-size: 12px; color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 1px; }
+        .value { font-size: 16px; font-weight: 500; margin-top: 4px; }
+        .task-list { margin-top: 16px; }
+        .task-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .task-item:last-child { border-bottom: none; }
+        .task-name { font-size: 14px; }
+        .task-status {
+            font-size: 12px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: rgba(74, 222, 128, 0.2);
+            color: #4ade80;
+        }
+        .task-status.running { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+        .task-status.waiting { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+        .last-updated {
+            text-align: center;
+            font-size: 12px;
+            color: rgba(255,255,255,0.4);
+            margin-top: 20px;
+        }
+        .error-msg {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid #ef4444;
+            color: #ef4444;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <span class="logo">🦞</span>
+            <span class="title">OpenClaw Status</span>
+        </div>
+        
+        <div class="status-card">
+            <div class="status-indicator">
+                <span class="dot" id="gateway-dot"></span>
+                <span class="label">Gateway Status</span>
+            </div>
+            <div class="value" id="gateway-status">Checking...</div>
+        </div>
+
+        <div class="status-card">
+            <div class="status-indicator">
+                <span class="dot" id="agent-dot"></span>
+                <span class="label">Agent</span>
+            </div>
+            <div class="value" id="agent-status">Checking...</div>
+        </div>
+
+        <div class="status-card">
+            <div class="status-indicator">
+                <span class="label">Current Task</span>
+            </div>
+            <div class="task-list" id="task-list">
+                <div class="task-item">
+                    <span class="task-name">Gmail Connector</span>
+                    <span class="task-status running" id="task-gmail">Building</span>
+                </div>
+                <div class="task-item">
+                    <span class="task-name">CryoEM Research</span>
+                    <span class="task-status" id="task-cryoem">Pending</span>
+                </div>
+                <div class="task-item">
+                    <span class="task-name">24×7 Background</span>
+                    <span class="task-status" id="task-caffeine">Active</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="last-updated" id="last-updated">Last updated: --</div>
+    </div>
+
+    <script>
+        async function fetchStatus() {
+            try {
+                const response = await fetch('http://127.0.0.1:18789/__openclaw__/canvas/status');
+                if (!response.ok) throw new Error('Gateway not reachable');
+                const data = await response.json();
+                
+                // Update gateway status
+                document.getElementById('gateway-status').textContent = data.gateway?.running ? 'Running' : 'Stopped';
+                document.getElementById('gateway-dot').className = 'dot' + (data.gateway?.running ? '' : ' error');
+                
+                // Update agent status
+                const agentName = data.agents?.[0]?.name || 'Assitant_moltbot';
+                const agentActive = data.agents?.[0]?.sessions?.length > 0;
+                document.getElementById('agent-status').textContent = agentActive ? `${agentName} (Active)` : `${agentName} (Idle)`;
+                document.getElementById('agent-dot').className = 'dot' + (agentActive ? '' : ' waiting');
+                
+                document.getElementById('last-updated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+            } catch (err) {
+                document.getElementById('gateway-status').innerHTML = '<span class="error-msg">Gateway Disconnected</span>';
+                document.getElementById('gateway-dot').className = 'dot error';
+                document.getElementById('agent-status').textContent = 'Waiting for Gateway...';
+                document.getElementById('last-updated').textContent = 'Last update failed: ' + new Date().toLocaleTimeString();
+            }
+        }
+        
+        // Fetch immediately, then every 3 seconds
+        fetchStatus();
+        setInterval(fetchStatus, 3000);
+    </script>
+</body>
+</html>
